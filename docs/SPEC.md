@@ -172,7 +172,7 @@ ALU (`test_alu.py`):
 - Randomized comparison against a Python reference model (a few hundred
   vectors, fixed seed).
 
-RAM (`test_ram.py`):
+RAM (`test_ram16x8.py`):
 - Write then read every address.
 - No cross-talk: write one address, check all others unchanged.
 - Overwrite.
