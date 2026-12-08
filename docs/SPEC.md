@@ -48,7 +48,9 @@ These exist so later DFT work does not require rewriting the core.
 | Port      | Dir | Width | Description |
 |-----------|-----|-------|-------------|
 | `clk`     | in  | 1     | Clock |
-| `rst_n`   | in  | 1     | Async reset, active low |
+| `rst_n`   | in  | 1     | Async reset, active low. Must stay high during scan. |
+| `se`      | in  | 1     | Scan enable (week 3): 1 = shift, 0 = functional/capture |
+| `si`      | in  | 1     | Scan in |
 | `go`      | in  | 1     | Start an instruction. Ignored unless FSM is `IDLE`. |
 | `op`      | in  | 4     | Opcode (section 4) |
 | `addr`    | in  | 4     | RAM address |
@@ -58,8 +60,9 @@ These exist so later DFT work does not require rewriting the core.
 | `c`       | out | 1     | Carry / borrow / shifted-out flag |
 | `busy`    | out | 1     | High while an instruction executes |
 | `done`    | out | 1     | One-cycle pulse when an instruction finishes |
+| `so`      | out | 1     | Scan out (week 3) |
 
-Primary inputs: 15 (`go`, `op`, `addr`, `din`). Primary outputs: 12.
+Primary inputs: 17 (`go`, `op`, `addr`, `din`, `se`, `si`). Primary outputs: 13.
 The count is large for the FPGA header, so the Shrike top level will multiplex
 or serialize these. That is a week 4 problem and must not change this module.
 
@@ -201,7 +204,46 @@ week 5 (expected responses), so keep it in a standalone module.
   confirmed to fit the FPGA with the vendor tool's utilization report.
 - This spec and the RTL agree (update the spec if a decision changes).
 
-## 12. Open questions
+## 12. Scan (week 3)
+
+Status: implemented in `rtl/core.v`, tested by `tb/test_scan.py`.
+
+**Chain.** One mux-D chain, 12 flops, order from `si`:
+
+| Index | 0-7 | 8 | 9 | 10 | 11 |
+|-------|-----|---|---|----|----|
+| Flop  | `acc[0]`..`acc[7]` | `z` | `c` | `state[0]` | `state[1]` |
+
+`so` is `state[1]` (index 11), so it is the first bit out. To load a vector
+`V` (index 0 nearest `si`), shift `V[11]` first and `V[0]` last. The unloaded
+vector comes out in the same reversed order. This order defines the bit
+positions in every vector file from week 4 on.
+
+**Protocol** (matches guide chapter 10): shift L=12 clocks with `se=1`; apply
+primary inputs with `se=0`; one capture clock with `se=0`; shift out while the
+next pattern shifts in. `rst_n` stays high throughout. Primary outputs
+`busy` and `done` are functions of `state` and can be compared before capture.
+
+**Rules the implementation follows:**
+- `se=1` has priority over everything: every chain flop always loads, so
+  `go`, `op` and the FSM cannot block shifting.
+- The RAM write is gated with `!se`. Without this, shifting `state` through
+  `EXEC` while `op=STM` would corrupt the RAM. `test_shifting_never_writes_ram`
+  covers it (the test fails if the gate is removed).
+- A capture clock executes the functional step from the loaded state, including a
+  RAM write if `state=EXEC` and `op=STM`.
+
+**Known limits (they matter for weeks 4-6):**
+- The RAM is not scanned and its read data feeds the ALU. For ATPG and fault
+  simulation it is an uncontrolled source. Patterns that read memory
+  (`LDM`, `ADD`..`XOR` in `EXEC`) need a known RAM, or the expected response
+  must mask the affected bits as `X`. The week 3 tests preload every address.
+- The illegal state `11` can be scanned in. It is deliberately included in the
+  random capture test and recovers to `IDLE`.
+- `acc` has no reset-to-scan conflict because `rst_n` is held high, but an
+  async reset still resets scan flops if it is asserted mid-test.
+
+## 13. Open questions
 
 1. Instruction register vs hold-through-`EXEC` (section 5).
 2. RAM mapping and whether 16x8 fits (section 6).

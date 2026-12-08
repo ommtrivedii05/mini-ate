@@ -10,6 +10,7 @@ import ref_model as m
 async def reset(dut):
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     dut.go.value, dut.op.value, dut.addr.value, dut.din.value = 0, 0, 0, 0
+    dut.se.value, dut.si.value = 0, 0
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 2)
     dut.rst_n.value = 1

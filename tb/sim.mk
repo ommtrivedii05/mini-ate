@@ -9,7 +9,8 @@ SRC_core    = alu.v ram16x8.v core.v
 
 VERILOG_SOURCES = $(addprefix $(CURDIR)/../rtl/,$(SRC_$(TOP)))
 COCOTB_TOPLEVEL = $(TOP)
-COCOTB_TEST_MODULES = test_$(TOP)
+TESTS_core = test_core,test_scan
+COCOTB_TEST_MODULES = $(or $(TESTS_$(TOP)),test_$(TOP))
 SIM_BUILD = sim_build_$(TOP)
 COCOTB_RESULTS_FILE = results_$(TOP).xml
 
